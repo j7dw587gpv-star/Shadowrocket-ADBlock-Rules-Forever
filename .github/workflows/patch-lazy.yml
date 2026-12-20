@@ -29,6 +29,7 @@ jobs:
             -e 's#^ipv6 = true#ipv6 = false#' \
             -e 's#^hijack-dns = .*#hijack-dns = 8.8.8.8:53,8.8.4.4:53,1.1.1.1:53,1.0.0.1:53,9.9.9.9:53,149.112.112.112:53,208.67.222.222:53,208.67.220.220:53,223.5.5.5:53,223.6.6.6:53,119.29.29.29:53,114.114.114.114:53,114.114.115.115:53#' \
             -e 's#^GEOIP,CN,DIRECT$#GEOIP,CN,DIRECT,no-resolve#' \
+            -e 's#^RULE-SET,https://raw.githubusercontent.com/SynlenceLab/SynlenceRule/main/#RULE-SET,https://cdn.jsdelivr.net/gh/SynlenceLab/SynlenceRule@main/#' \
             lazy_group.conf.new
 
           # 代理分组默认策略：AI/TikTok -> 日本节点；YouTube/谷歌服务/Telegram/Twitter/Facebook -> 香港节点；Netflix/Disney+/Max/Spotify -> 新加坡节点
@@ -58,6 +59,8 @@ jobs:
           grep -q '^ipv6 = false$' lazy_group.conf
           grep -q '^GEOIP,CN,DIRECT,no-resolve$' lazy_group.conf
           grep -q '^FINAL,PROXY$' lazy_group.conf
+          [ "$(grep -c '^RULE-SET,https://cdn.jsdelivr.net/gh/SynlenceLab/SynlenceRule@main/Rules/Shadowrocket/' lazy_group.conf)" -ge 30 ]
+          ! grep -q '^RULE-SET,https://raw.githubusercontent.com/SynlenceLab' lazy_group.conf
           grep -q '^AI = .*policy-select-name=日本节点$' lazy_group.conf
           grep -q '^TikTok = .*policy-select-name=日本节点$' lazy_group.conf
           grep -q '^YouTube = .*policy-select-name=香港节点$' lazy_group.conf
