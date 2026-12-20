@@ -80,3 +80,7 @@ jobs:
           git add lazy_group.conf
           git commit -m "Patch lazy_group.conf ($(date -u +%Y-%m-%d))"
           git push
+
+      - name: Purge jsDelivr cache for config
+        run: |
+          curl -fsS --retry 3 -m 30 "https://purge.jsdelivr.net/gh/j7dw587gpv-star/Shadowrocket-ADBlock-Rules-Forever@release/lazy_group.conf" || true
