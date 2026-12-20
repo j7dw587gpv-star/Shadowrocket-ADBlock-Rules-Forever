@@ -22,12 +22,28 @@ jobs:
           UPSTREAM="https://raw.githubusercontent.com/Johnshall/Shadowrocket-ADBlock-Rules-Forever/release/lazy_group.conf"
           curl -fsSL --retry 3 "$UPSTREAM" -o lazy_group.conf.new
 
+          # 防泄露补丁
           sed -i -E \
             -e 's#^dns-server = .*#dns-server = https://dns.alidns.com/dns-query,https://doh.pub/dns-query#' \
             -e 's#^fallback-dns-server = .*#fallback-dns-server = https://dns.alidns.com/dns-query,https://doh.pub/dns-query#' \
             -e 's#^ipv6 = true#ipv6 = false#' \
             -e 's#^hijack-dns = .*#hijack-dns = 8.8.8.8:53,8.8.4.4:53,1.1.1.1:53,1.0.0.1:53,9.9.9.9:53,149.112.112.112:53,208.67.222.222:53,208.67.220.220:53,223.5.5.5:53,223.6.6.6:53,119.29.29.29:53,114.114.114.114:53,114.114.115.115:53#' \
             -e 's#^GEOIP,CN,DIRECT$#GEOIP,CN,DIRECT,no-resolve#' \
+            lazy_group.conf.new
+
+          # 代理分组默认策略：AI/TikTok -> 日本节点；YouTube/谷歌服务/Telegram/Twitter/Facebook -> 香港节点；Netflix/Disney+/Max/Spotify -> 新加坡节点
+          sed -i -E \
+            -e 's#^(AI = .*),policy-select-name=PROXY$#\1,policy-select-name=日本节点#' \
+            -e 's#^(TikTok = .*),policy-select-name=PROXY$#\1,policy-select-name=日本节点#' \
+            -e 's#^(YouTube = .*),policy-select-name=PROXY$#\1,policy-select-name=香港节点#' \
+            -e 's#^(谷歌服务 = .*),policy-select-name=PROXY$#\1,policy-select-name=香港节点#' \
+            -e 's#^(Telegram = .*),policy-select-name=PROXY$#\1,policy-select-name=香港节点#' \
+            -e 's#^(Twitter = .*),policy-select-name=PROXY$#\1,policy-select-name=香港节点#' \
+            -e 's#^(Facebook = .*),policy-select-name=PROXY$#\1,policy-select-name=香港节点#' \
+            -e 's#^(Netflix = .*),policy-select-name=PROXY$#\1,policy-select-name=新加坡节点#' \
+            -e 's#^(Disney\+ = .*),policy-select-name=PROXY$#\1,policy-select-name=新加坡节点#' \
+            -e 's#^(Max = .*),policy-select-name=PROXY$#\1,policy-select-name=新加坡节点#' \
+            -e 's#^(Spotify = .*),policy-select-name=PROXY$#\1,policy-select-name=新加坡节点#' \
             lazy_group.conf.new
 
           {
@@ -42,6 +58,17 @@ jobs:
           grep -q '^ipv6 = false$' lazy_group.conf
           grep -q '^GEOIP,CN,DIRECT,no-resolve$' lazy_group.conf
           grep -q '^FINAL,PROXY$' lazy_group.conf
+          grep -q '^AI = .*policy-select-name=日本节点$' lazy_group.conf
+          grep -q '^TikTok = .*policy-select-name=日本节点$' lazy_group.conf
+          grep -q '^YouTube = .*policy-select-name=香港节点$' lazy_group.conf
+          grep -q '^谷歌服务 = .*policy-select-name=香港节点$' lazy_group.conf
+          grep -q '^Telegram = .*policy-select-name=香港节点$' lazy_group.conf
+          grep -q '^Twitter = .*policy-select-name=香港节点$' lazy_group.conf
+          grep -q '^Facebook = .*policy-select-name=香港节点$' lazy_group.conf
+          grep -q '^Netflix = .*policy-select-name=新加坡节点$' lazy_group.conf
+          grep -q '^Disney+ = .*policy-select-name=新加坡节点$' lazy_group.conf
+          grep -q '^Max = .*policy-select-name=新加坡节点$' lazy_group.conf
+          grep -q '^Spotify = .*policy-select-name=新加坡节点$' lazy_group.conf
 
       - name: Commit and push
         run: |
