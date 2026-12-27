@@ -47,6 +47,10 @@ jobs:
             -e 's#^(Spotify = .*),policy-select-name=PROXY$#\1,policy-select-name=新加坡节点#' \
             lazy_group.conf.new
 
+          # Muse 专属：新增 Muse 分组（默认美国节点），并把社区 Muse.list 规则集插到规则链最前面
+          sed -i -E '/^AI = select,/i Muse = select,PROXY,香港节点,台湾节点,日本节点,新加坡节点,韩国节点,美国节点,policy-select-name=美国节点' lazy_group.conf.new
+          sed -i -E '/^RULE-SET,.*\/AI\/AI\.list,AI$/i RULE-SET,https://cdn.jsdelivr.net/gh/jingcaifeng666-prog/muse-shadowrocket-rules@main/Muse.list,Muse' lazy_group.conf.new
+
           {
             echo "# patched at $(date -u +%Y-%m-%dT%H:%M:%SZ) by GitHub Actions"
             cat lazy_group.conf.new
@@ -72,6 +76,9 @@ jobs:
           grep -q '^Disney+ = .*policy-select-name=新加坡节点$' lazy_group.conf
           grep -q '^Max = .*policy-select-name=新加坡节点$' lazy_group.conf
           grep -q '^Spotify = .*policy-select-name=新加坡节点$' lazy_group.conf
+          grep -q '^Muse = select,.*policy-select-name=美国节点$' lazy_group.conf
+          grep -q '^RULE-SET,https://cdn.jsdelivr.net/gh/jingcaifeng666-prog/muse-shadowrocket-rules@main/Muse.list,Muse$' lazy_group.conf
+          [ "$(grep -n '^RULE-SET,.*Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*AI/AI\.list,AI$' lazy_group.conf | cut -d: -f1)" ]
 
       - name: Commit and push
         run: |
