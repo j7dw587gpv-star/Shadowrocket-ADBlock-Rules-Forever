@@ -77,6 +77,9 @@ jobs:
           sed -i -E '/^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$/d' lazy_group.conf.new
           sed -i -E '/^RULE-SET,.*\/Muse\.list,Muse$/i RULE-SET,https://cdn.jsdelivr.net/gh/SynlenceLab/SynlenceRule@main/Rules/Shadowrocket/Lan/Lan.list,DIRECT' lazy_group.conf.new
 
+          # ChatGPT 语音的 TURN/STUN 是纯 IP 的 UDP 3478，匹配不到域名规则会落到 FINAL->首页节点，与 chatgpt 信令（AI 分组）跨节点导致「连接不良」；统一交给 AI 分组
+          sed -i -E '/^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$/i AND,((PROTOCOL,UDP),(DST-PORT,3478)),AI' lazy_group.conf.new
+
           {
             echo "# patched at $(date -u +%Y-%m-%dT%H:%M:%SZ) by GitHub Actions"
             cat lazy_group.conf.new
@@ -112,6 +115,8 @@ jobs:
           for p in '[Hh][Kk][Gg]?' '[Tt][Ww][Nn]?' '[Jj][Pp]' '[Ss][Gg]' '[Kk][Rr]' '[Uu][Ss][Aa]?'; do grep -qF "$p" lazy_group.conf || { echo "missing region filter: $p"; exit 1; }; done
           [ "$(grep -c '^RULE-SET,https://cdn.jsdelivr.net/gh/SynlenceLab/SynlenceRule@main/Rules/Shadowrocket/Lan/Lan\.list,DIRECT$' lazy_group.conf)" -eq 1 ]
           [ "$(grep -n '^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*\/Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" ]
+          grep -q '^AND,((PROTOCOL,UDP),(DST-PORT,3478)),AI$' lazy_group.conf
+          [ "$(grep -n '^AND,((PROTOCOL,UDP),(DST-PORT,3478)),AI$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$' lazy_group.conf | cut -d: -f1)" ]
           [ "$(grep -n '^RULE-SET,.*Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*AI/AI\.list,AI$' lazy_group.conf | cut -d: -f1)" ]
 
       - name: Commit and push
