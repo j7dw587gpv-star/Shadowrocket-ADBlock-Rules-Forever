@@ -80,6 +80,11 @@ jobs:
           # ChatGPT 语音的 TURN/STUN 是纯 IP 的 UDP 3478，匹配不到域名规则会落到 FINAL->首页节点，与 chatgpt 信令（AI 分组）跨节点导致「连接不良」；统一交给 AI 分组
           sed -i -E '/^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$/i AND,((PROTOCOL,UDP),(DST-PORT,3478)),AI' lazy_group.conf.new
 
+          # 兜底：日志里出现过的 Azure TURN 服务器 IP 也直接指到 AI 分组（万一 AND 规则没被识别也能命中）
+          for ip in 20.194.222.101 172.207.173.200 20.78.168.55 52.253.104.78 20.89.229.203 20.89.98.73; do
+            sed -i -E "/^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,3478\)\),AI\$/i IP-CIDR,$ip/32,AI,no-resolve" lazy_group.conf.new
+          done
+
           {
             echo "# patched at $(date -u +%Y-%m-%dT%H:%M:%SZ) by GitHub Actions"
             cat lazy_group.conf.new
@@ -117,6 +122,7 @@ jobs:
           [ "$(grep -n '^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*\/Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" ]
           grep -q '^AND,((PROTOCOL,UDP),(DST-PORT,3478)),AI$' lazy_group.conf
           [ "$(grep -n '^AND,((PROTOCOL,UDP),(DST-PORT,3478)),AI$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$' lazy_group.conf | cut -d: -f1)" ]
+          for ip in 20.194.222.101 172.207.173.200 20.78.168.55 52.253.104.78 20.89.229.203 20.89.98.73; do grep -q "^IP-CIDR,$ip/32,AI,no-resolve$" lazy_group.conf || { echo "missing TURN ip rule: $ip"; exit 1; }; done
           [ "$(grep -n '^RULE-SET,.*Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*AI/AI\.list,AI$' lazy_group.conf | cut -d: -f1)" ]
 
       - name: Commit and push
