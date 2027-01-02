@@ -67,6 +67,7 @@ jobs:
             -e 's#^(韩国节点 = url-test,.*)policy-regex-filter=.*#\1policy-regex-filter=🇰🇷|(^|[^A-Za-z])[Kk][Rr]([^A-Za-z]|$)|[Kk]orea|[Kk][Oo][Rr]|韩国|首尔|韩|韓|春川#' \
             -e 's#^(美国节点 = url-test,.*)policy-regex-filter=.*#\1policy-regex-filter=🇺🇸|(^|[^A-Za-z])[Uu][Ss][Aa]?([^A-Za-z]|$)|[Aa]merica|[Uu]nited [Ss]tates|美国|凤凰城|洛杉矶|西雅图|芝加哥|纽约|沪美#' \
             -e '/^(香港节点|台湾节点|日本节点|新加坡节点|韩国节点|美国节点) = url-test,/ s/tolerance=0/tolerance=50/' \
+            -e '/^(香港节点|台湾节点|日本节点|新加坡节点|韩国节点|美国节点) = url-test,/ s/interval=600/interval=1800/' \
             lazy_group.conf.new
 
           # Muse 专属：新增 Muse 分组（默认香港节点），并把社区 Muse.list 规则集插到规则链最前面
@@ -94,7 +95,7 @@ jobs:
           echo "Ad rule-set entries: $(grep -vc '^#' ad_only.list) (DOMAIN-SUFFIX $(grep -c '^DOMAIN-SUFFIX,' ad_only.list), IP-CIDR $(grep -c '^IP-CIDR' ad_only.list))"
           sed -i -E '/^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$/i RULE-SET,https://cdn.jsdelivr.net/gh/j7dw587gpv-star/Shadowrocket-ADBlock-Rules-Forever@release/ad_only.list,REJECT' lazy_group.conf.new
 
-          # ChatGPT 语音服务器 IP 段（OpenAI 官方列表 https://openai.com/chatgpt-voice.json，语音走 UDP 3478、TCP 443）→ AI 分组
+          # ChatGPT 语音服务器 IP 段（OpenAI 官方列表 https://openai.com/chatgpt-voice.json，语音走 UDP 3478、TCP 443）→ 独立规则集 voice.list，配置里以 AI 分组引用
           # 原因：语音是纯 IP 连接，匹配不到域名规则会落到 FINAL,PROXY（首页节点），与 chatgpt 信令（AI 分组）跨节点导致「连接不良」
           VOICE_IPS=""
           if curl -fsSL --retry 2 -m 30 "https://openai.com/chatgpt-voice.json" -o /tmp/chatgpt-voice.json 2>/dev/null; then
@@ -104,9 +105,16 @@ jobs:
             echo "chatgpt-voice.json unavailable or too few prefixes, using static fallback"
             VOICE_IPS=$(printf '%s\n' 20.194.222.101/32 172.207.173.200/32 20.78.168.55/32 52.253.104.78/32 20.89.229.203/32 20.89.98.73/32)
           fi
-          printf '%s\n' "$VOICE_IPS" | awk 'NF{print "IP-CIDR,"$0",AI,no-resolve"}' | sort -u > /tmp/voice_rules.txt
-          echo "ChatGPT Voice IP rules: $(wc -l < /tmp/voice_rules.txt)"
-          sed -i -E '/^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$/r /tmp/voice_rules.txt' lazy_group.conf.new
+          {
+            echo "# Generated from https://openai.com/chatgpt-voice.json"
+            echo "# generated at $(date -u +%Y-%m-%dT%H:%M:%SZ) by GitHub Actions"
+            printf '%s\n' "$VOICE_IPS" | awk 'NF{print "IP-CIDR,"$0",no-resolve"}' | sort -u
+          } > voice.list
+          echo "ChatGPT Voice IP rules: $(grep -vc '^#' voice.list)"
+          sed -i -E '/^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$/a RULE-SET,https://cdn.jsdelivr.net/gh/j7dw587gpv-star/Shadowrocket-ADBlock-Rules-Forever@release/voice.list,AI' lazy_group.conf.new
+
+          # 去掉上游模板自带的 [URL Rewrite] / [MITM]（不开启 HTTPS 解密时无作用）
+          sed -i -E '/^\[URL Rewrite\]$/,$d' lazy_group.conf.new
 
           {
             echo "# patched at $(date -u +%Y-%m-%dT%H:%M:%SZ) by GitHub Actions"
@@ -122,6 +130,8 @@ jobs:
           grep -q '^FINAL,PROXY$' lazy_group.conf
           [ "$(grep -c '^RULE-SET,https://cdn.jsdelivr.net/gh/SynlenceLab/SynlenceRule@main/Rules/Shadowrocket/' lazy_group.conf)" -ge 30 ]
           ! grep -q '^RULE-SET,https://raw.githubusercontent.com/SynlenceLab' lazy_group.conf
+          [ "$(grep -cE '^(香港节点|台湾节点|日本节点|新加坡节点|韩国节点|美国节点) = url-test,.*interval=1800,' lazy_group.conf)" -eq 6 ]
+          ! grep -qE '^(香港节点|台湾节点|日本节点|新加坡节点|韩国节点|美国节点) = url-test,.*interval=600,' lazy_group.conf
           grep -q '^AI = .*policy-select-name=日本节点$' lazy_group.conf
           grep -q '^TikTok = .*policy-select-name=日本节点$' lazy_group.conf
           grep -q '^YouTube = .*policy-select-name=香港节点$' lazy_group.conf
@@ -142,10 +152,20 @@ jobs:
           ! grep -qE '^(香港节点|台湾节点|日本节点|新加坡节点|韩国节点|美国节点) = url-test,.*tolerance=0,' lazy_group.conf
           for p in '[Hh][Kk][Gg]?' '[Tt][Ww][Nn]?' '[Jj][Pp]' '[Ss][Gg]' '[Kk][Rr]' '[Uu][Ss][Aa]?'; do grep -qF "$p" lazy_group.conf || { echo "missing region filter: $p"; exit 1; }; done
           [ "$(grep -c '^RULE-SET,https://cdn.jsdelivr.net/gh/SynlenceLab/SynlenceRule@main/Rules/Shadowrocket/Lan/Lan\.list,DIRECT$' lazy_group.conf)" -eq 1 ]
+          grep -q '^RULE-SET,https://cdn\.jsdelivr\.net/gh/j7dw587gpv-star/Shadowrocket-ADBlock-Rules-Forever@release/voice\.list,AI$' lazy_group.conf
+          [ "$(grep -n '^RULE-SET,.*\/voice\.list,AI$' lazy_group.conf | cut -d: -f1)" -gt "$(grep -n '^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$' lazy_group.conf | cut -d: -f1)" ]
+          [ "$(grep -n '^RULE-SET,.*\/voice\.list,AI$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*\/Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" ]
+          ! grep -q '^IP-CIDR,.*,AI,no-resolve$' lazy_group.conf
+          [ "$(grep -vc '^#' voice.list)" -ge 6 ]
+          grep -q '^IP-CIDR,.*,no-resolve$' voice.list
+          ! grep -q '^IP-CIDR,.*,AI,' voice.list
           [ "$(grep -n '^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*\/Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" ]
-          [ "$(grep -c '^IP-CIDR,.*,AI,no-resolve$' lazy_group.conf)" -ge 6 ]
-          [ "$(grep -n '^IP-CIDR,.*,AI,no-resolve$' lazy_group.conf | head -1 | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*\/Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" ]
           [ "$(grep -n '^RULE-SET,.*Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*AI/AI\.list,AI$' lazy_group.conf | cut -d: -f1)" ]
+          grep -q '^\[Host\]$' lazy_group.conf
+          ! grep -q '^\[URL Rewrite\]' lazy_group.conf
+          ! grep -q '^\[MITM\]' lazy_group.conf
+          ! grep -q '^hostname = ' lazy_group.conf
+          ! grep -q 'https://www.google.com 302' lazy_group.conf
           grep -q '^RULE-SET,https://cdn\.jsdelivr\.net/gh/j7dw587gpv-star/Shadowrocket-ADBlock-Rules-Forever@release/ad_only\.list,REJECT$' lazy_group.conf
           [ "$(grep -n '^RULE-SET,.*\/ad_only\.list,REJECT$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$' lazy_group.conf | cut -d: -f1)" ]
           [ "$(grep -vc '^#' ad_only.list)" -ge 10000 ]
@@ -158,12 +178,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add lazy_group.conf ad_only.list
+          git add lazy_group.conf ad_only.list voice.list
           git commit -m "Patch lazy_group.conf ($(date -u +%Y-%m-%d))"
           git push
 
       - name: Purge jsDelivr cache for config
         run: |
-          for f in lazy_group.conf ad_only.list; do
+          for f in lazy_group.conf ad_only.list voice.list; do
             curl -fsS --retry 3 -m 30 "https://purge.jsdelivr.net/gh/j7dw587gpv-star/Shadowrocket-ADBlock-Rules-Forever@release/$f" || true
           done
