@@ -25,11 +25,19 @@ jobs:
           # 防泄露补丁
           sed -i -E \
             -e 's#^dns-server = .*#dns-server = https://dns.alidns.com/dns-query,https://doh.pub/dns-query#' \
-            -e 's#^fallback-dns-server = .*#fallback-dns-server = https://dns.alidns.com/dns-query,https://doh.pub/dns-query#' \
             -e 's#^ipv6 = true#ipv6 = false#' \
             -e 's#^hijack-dns = .*#hijack-dns = 8.8.8.8:53,8.8.4.4:53,1.1.1.1:53,1.0.0.1:53,9.9.9.9:53,149.112.112.112:53,208.67.222.222:53,208.67.220.220:53,223.5.5.5:53,223.6.6.6:53,119.29.29.29:53,114.114.114.114:53,114.114.115.115:53#' \
             -e 's#^GEOIP,CN,DIRECT$#GEOIP,CN,DIRECT,no-resolve#' \
             -e 's#^RULE-SET,https://raw.githubusercontent.com/SynlenceLab/SynlenceRule/main/#RULE-SET,https://cdn.jsdelivr.net/gh/SynlenceLab/SynlenceRule@main/#' \
+            lazy_group.conf.new
+
+          # 备用 DNS 改为走代理的 Cloudflare DoH（主 DNS 全挂或超时 2 秒时的真正兜底；proxy 为 URL 编码的「香港节点」）
+          sed -i -E 's|^fallback-dns-server = .*|fallback-dns-server = https://cloudflare-dns.com/dns-query#proxy=%E9%A6%99%E6%B8%AF%E8%8A%82%E7%82%B9|' lazy_group.conf.new
+
+          # Apple / iCloud 域名不再单独走系统 DNS，全部走 DoH
+          sed -i -E \
+            -e '/^\*\.apple\.com = server:system$/d' \
+            -e '/^\*\.icloud\.com = server:system$/d' \
             lazy_group.conf.new
 
           # 代理分组默认策略：AI/TikTok -> 日本节点；YouTube/谷歌服务/Telegram/Twitter/Facebook -> 香港节点；Netflix/Disney+/Max/Spotify -> 新加坡节点
@@ -47,9 +55,24 @@ jobs:
             -e 's#^(Spotify = .*),policy-select-name=PROXY$#\1,policy-select-name=新加坡节点#' \
             lazy_group.conf.new
 
+          # 地区组筛选：两位缩写不区分大小写且要求词边界（hk/Hk/HK/HKG 都命中；不会误匹配 Australia/Russia 里的 us、network 里的 tw）；tolerance=50ms 防止节点间来回跳
+          sed -i -E \
+            -e 's#^(香港节点 = url-test,.*)policy-regex-filter=.*#\1policy-regex-filter=🇭🇰|(^|[^A-Za-z])[Hh][Kk][Gg]?([^A-Za-z]|$)|[Hh]ong|香港|深港|沪港|京港|港#' \
+            -e 's#^(台湾节点 = url-test,.*)policy-regex-filter=.*#\1policy-regex-filter=🇹🇼|(^|[^A-Za-z])[Tt][Ww][Nn]?([^A-Za-z]|$)|[Tt]aiwan|[Tt]aipei|台湾|台灣|台北|台中|新北|彰化#' \
+            -e 's#^(日本节点 = url-test,.*)policy-regex-filter=.*#\1policy-regex-filter=🇯🇵|(^|[^A-Za-z])[Jj][Pp]([^A-Za-z]|$)|[Jj]apan|[Tt]okyo|日本|东京|大阪|京日|苏日|沪日|上日|川日|深日|广日#' \
+            -e 's#^(新加坡节点 = url-test,.*)policy-regex-filter=.*#\1policy-regex-filter=🇸🇬|(^|[^A-Za-z])[Ss][Gg]([^A-Za-z]|$)|[Ss]ing|新加坡|狮城|沪新|京新|深新|杭新|广新#' \
+            -e 's#^(韩国节点 = url-test,.*)policy-regex-filter=.*#\1policy-regex-filter=🇰🇷|(^|[^A-Za-z])[Kk][Rr]([^A-Za-z]|$)|[Kk]orea|[Kk][Oo][Rr]|韩国|首尔|韩|韓|春川#' \
+            -e 's#^(美国节点 = url-test,.*)policy-regex-filter=.*#\1policy-regex-filter=🇺🇸|(^|[^A-Za-z])[Uu][Ss][Aa]?([^A-Za-z]|$)|[Aa]merica|[Uu]nited [Ss]tates|美国|凤凰城|洛杉矶|西雅图|芝加哥|纽约|沪美#' \
+            -e '/^(香港节点|台湾节点|日本节点|新加坡节点|韩国节点|美国节点) = url-test,/ s/tolerance=0/tolerance=50/' \
+            lazy_group.conf.new
+
           # Muse 专属：新增 Muse 分组（默认香港节点），并把社区 Muse.list 规则集插到规则链最前面
           sed -i -E '/^AI = select,/i Muse = select,PROXY,香港节点,台湾节点,日本节点,新加坡节点,韩国节点,美国节点,policy-select-name=香港节点' lazy_group.conf.new
           sed -i -E '/^RULE-SET,.*\/AI\/AI\.list,AI$/i RULE-SET,https://cdn.jsdelivr.net/gh/jingcaifeng666-prog/muse-shadowrocket-rules@main/Muse.list,Muse' lazy_group.conf.new
+
+          # Lan.list 移到规则链最前（本地局域网访问不用先过几十条规则）
+          sed -i -E '/^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$/d' lazy_group.conf.new
+          sed -i -E '/^RULE-SET,.*\/Muse\.list,Muse$/i RULE-SET,https://cdn.jsdelivr.net/gh/SynlenceLab/SynlenceRule@main/Rules/Shadowrocket/Lan/Lan.list,DIRECT' lazy_group.conf.new
 
           {
             echo "# patched at $(date -u +%Y-%m-%dT%H:%M:%SZ) by GitHub Actions"
@@ -59,7 +82,7 @@ jobs:
 
           # 校验：上游格式变了导致补丁没打上时让任务失败，保留上一版可用文件
           grep -q '^dns-server = https://dns.alidns.com/dns-query,https://doh.pub/dns-query$' lazy_group.conf
-          grep -q '^fallback-dns-server = https://dns.alidns.com/dns-query,https://doh.pub/dns-query$' lazy_group.conf
+          grep -q '^fallback-dns-server = https://cloudflare-dns.com/dns-query#proxy=%E9%A6%99%E6%B8%AF%E8%8A%82%E7%82%B9$' lazy_group.conf
           grep -q '^ipv6 = false$' lazy_group.conf
           grep -q '^GEOIP,CN,DIRECT,no-resolve$' lazy_group.conf
           grep -q '^FINAL,PROXY$' lazy_group.conf
@@ -78,6 +101,13 @@ jobs:
           grep -q '^Spotify = .*policy-select-name=新加坡节点$' lazy_group.conf
           grep -q '^Muse = select,.*policy-select-name=香港节点$' lazy_group.conf
           grep -q '^RULE-SET,https://cdn.jsdelivr.net/gh/jingcaifeng666-prog/muse-shadowrocket-rules@main/Muse.list,Muse$' lazy_group.conf
+          ! grep -q 'server:system' lazy_group.conf
+          grep -q '^localhost = 127.0.0.1$' lazy_group.conf
+          [ "$(grep -cE '^(香港节点|台湾节点|日本节点|新加坡节点|韩国节点|美国节点) = url-test,.*tolerance=50,' lazy_group.conf)" -eq 6 ]
+          ! grep -qE '^(香港节点|台湾节点|日本节点|新加坡节点|韩国节点|美国节点) = url-test,.*tolerance=0,' lazy_group.conf
+          for p in '[Hh][Kk][Gg]?' '[Tt][Ww][Nn]?' '[Jj][Pp]' '[Ss][Gg]' '[Kk][Rr]' '[Uu][Ss][Aa]?'; do grep -qF "$p" lazy_group.conf || { echo "missing region filter: $p"; exit 1; }; done
+          [ "$(grep -c '^RULE-SET,https://cdn.jsdelivr.net/gh/SynlenceLab/SynlenceRule@main/Rules/Shadowrocket/Lan/Lan\.list,DIRECT$' lazy_group.conf)" -eq 1 ]
+          [ "$(grep -n '^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*\/Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" ]
           [ "$(grep -n '^RULE-SET,.*Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*AI/AI\.list,AI$' lazy_group.conf | cut -d: -f1)" ]
 
       - name: Commit and push
