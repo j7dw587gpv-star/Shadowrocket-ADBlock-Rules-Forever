@@ -40,6 +40,9 @@ jobs:
             -e '/^\*\.icloud\.com = server:system$/d' \
             lazy_group.conf.new
 
+          # 去掉 WebRTC STUN 假 IP 伪装：stun-response-ip/ipv6 回 1.1.1.1 会让 ChatGPT 语音等 WebRTC 应用 ICE 拿到错误候选地址导致连接不良；全局走 TUN 时代理出口 IP 就是节点 IP，不暴露真实宽带 IP
+          sed -i -E '/^stun-response-ip(v6)?[[:space:]]*=/d' lazy_group.conf.new
+
           # 代理分组默认策略：AI/TikTok -> 日本节点；YouTube/谷歌服务/Telegram/Twitter/Facebook -> 香港节点；Netflix/Disney+/Max/Spotify -> 新加坡节点
           sed -i -E \
             -e 's#^(AI = .*),policy-select-name=PROXY$#\1,policy-select-name=日本节点#' \
@@ -102,6 +105,7 @@ jobs:
           grep -q '^Muse = select,.*policy-select-name=香港节点$' lazy_group.conf
           grep -q '^RULE-SET,https://cdn.jsdelivr.net/gh/jingcaifeng666-prog/muse-shadowrocket-rules@main/Muse.list,Muse$' lazy_group.conf
           ! grep -q 'server:system' lazy_group.conf
+          ! grep -q '^stun-response-ip' lazy_group.conf
           grep -q '^localhost = 127.0.0.1$' lazy_group.conf
           [ "$(grep -cE '^(香港节点|台湾节点|日本节点|新加坡节点|韩国节点|美国节点) = url-test,.*tolerance=50,' lazy_group.conf)" -eq 6 ]
           ! grep -qE '^(香港节点|台湾节点|日本节点|新加坡节点|韩国节点|美国节点) = url-test,.*tolerance=0,' lazy_group.conf
