@@ -77,13 +77,19 @@ jobs:
           sed -i -E '/^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$/d' lazy_group.conf.new
           sed -i -E '/^RULE-SET,.*\/Muse\.list,Muse$/i RULE-SET,https://cdn.jsdelivr.net/gh/SynlenceLab/SynlenceRule@main/Rules/Shadowrocket/Lan/Lan.list,DIRECT' lazy_group.conf.new
 
-          # ChatGPT 语音的 TURN/STUN 是纯 IP 的 UDP 3478，匹配不到域名规则会落到 FINAL->首页节点，与 chatgpt 信令（AI 分组）跨节点导致「连接不良」；统一交给 AI 分组
-          sed -i -E '/^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$/i AND,((PROTOCOL,UDP),(DST-PORT,3478)),AI' lazy_group.conf.new
-
-          # 兜底：日志里出现过的 Azure TURN 服务器 IP 也直接指到 AI 分组（万一 AND 规则没被识别也能命中）
-          for ip in 20.194.222.101 172.207.173.200 20.78.168.55 52.253.104.78 20.89.229.203 20.89.98.73; do
-            sed -i -E "/^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,3478\)\),AI\$/i IP-CIDR,$ip/32,AI,no-resolve" lazy_group.conf.new
-          done
+          # ChatGPT 语音服务器 IP 段（OpenAI 官方列表 https://openai.com/chatgpt-voice.json，语音走 UDP 3478、TCP 443）→ AI 分组
+          # 原因：语音是纯 IP 连接，匹配不到域名规则会落到 FINAL,PROXY（首页节点），与 chatgpt 信令（AI 分组）跨节点导致「连接不良」
+          VOICE_IPS=""
+          if curl -fsSL --retry 2 -m 30 "https://openai.com/chatgpt-voice.json" -o /tmp/chatgpt-voice.json 2>/dev/null; then
+            VOICE_IPS=$(jq -r '.prefixes[]? | (.ipv4Prefix // empty)' /tmp/chatgpt-voice.json 2>/dev/null || true)
+          fi
+          if [ "$(printf '%s\n' "$VOICE_IPS" | grep -c '/')" -lt 50 ]; then
+            echo "chatgpt-voice.json unavailable or too few prefixes, using static fallback"
+            VOICE_IPS=$(printf '%s\n' 20.194.222.101/32 172.207.173.200/32 20.78.168.55/32 52.253.104.78/32 20.89.229.203/32 20.89.98.73/32)
+          fi
+          printf '%s\n' "$VOICE_IPS" | awk 'NF{print "IP-CIDR,"$0",AI,no-resolve"}' | sort -u > /tmp/voice_rules.txt
+          echo "ChatGPT Voice IP rules: $(wc -l < /tmp/voice_rules.txt)"
+          sed -i -E '/^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$/r /tmp/voice_rules.txt' lazy_group.conf.new
 
           {
             echo "# patched at $(date -u +%Y-%m-%dT%H:%M:%SZ) by GitHub Actions"
@@ -120,9 +126,8 @@ jobs:
           for p in '[Hh][Kk][Gg]?' '[Tt][Ww][Nn]?' '[Jj][Pp]' '[Ss][Gg]' '[Kk][Rr]' '[Uu][Ss][Aa]?'; do grep -qF "$p" lazy_group.conf || { echo "missing region filter: $p"; exit 1; }; done
           [ "$(grep -c '^RULE-SET,https://cdn.jsdelivr.net/gh/SynlenceLab/SynlenceRule@main/Rules/Shadowrocket/Lan/Lan\.list,DIRECT$' lazy_group.conf)" -eq 1 ]
           [ "$(grep -n '^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*\/Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" ]
-          grep -q '^AND,((PROTOCOL,UDP),(DST-PORT,3478)),AI$' lazy_group.conf
-          [ "$(grep -n '^AND,((PROTOCOL,UDP),(DST-PORT,3478)),AI$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*\/Lan\/Lan\.list,DIRECT$' lazy_group.conf | cut -d: -f1)" ]
-          for ip in 20.194.222.101 172.207.173.200 20.78.168.55 52.253.104.78 20.89.229.203 20.89.98.73; do grep -q "^IP-CIDR,$ip/32,AI,no-resolve$" lazy_group.conf || { echo "missing TURN ip rule: $ip"; exit 1; }; done
+          [ "$(grep -c '^IP-CIDR,.*,AI,no-resolve$' lazy_group.conf)" -ge 6 ]
+          [ "$(grep -n '^IP-CIDR,.*,AI,no-resolve$' lazy_group.conf | head -1 | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*\/Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" ]
           [ "$(grep -n '^RULE-SET,.*Muse\.list,Muse$' lazy_group.conf | cut -d: -f1)" -lt "$(grep -n '^RULE-SET,.*AI/AI\.list,AI$' lazy_group.conf | cut -d: -f1)" ]
 
       - name: Commit and push
